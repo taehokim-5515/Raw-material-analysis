@@ -57,6 +57,9 @@ with tab1:
         st.dataframe(summ, width='stretch', hide_index=True)
         if rep["미매칭"]:
             st.error("미매칭 품목 — 매핑표 보완 필요(반영 차단):"); st.write(rep["미매칭"])
+        if rep.get("제외"):
+            st.caption("매핑표에서 제외로 지정해 집계하지 않은 품목: "
+                       + ", ".join(f"{k} {v}건" for k, v in rep["제외"].items()))
         if rep["복수제품행"]:
             st.warning(f"한 행에 여러 제품 {rep['복수제품행']}건 (중량 균등배분)")
         if st.button("전체 월 생산계획 DB 반영", type="primary", disabled=bool(rep["미매칭"])):

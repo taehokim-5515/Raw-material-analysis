@@ -9,6 +9,7 @@ PLAN_DIR = DATA / "plan_files"
 MAIN_DB = DATA / "main_db.xlsx"       # 시트: 원료단가사용, 생산계획
 BOM_XLSX = DATA / "bom_master.xlsx"   # 시트: BOM, 원료마스터
 MAPPING_XLSX = DATA / "mapping.xlsx"  # 시트: 매핑표
+MAP_EXCLUDE = "(제외)"  # 매핑표 표준명칭이 이 값이면 계획중량 집계에서 뺀다(중복 공정 등)
 
 # 반제품(키블) 코드 → 표준제품명. 원료비 계산 시 하위 원료로 전개(explode).
 KIBBLE_CODES = {

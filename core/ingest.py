@@ -15,12 +15,25 @@ def _base(s):
     return re.sub(r'\s+', ' ', _qty.sub('', s)).strip()
 
 
+def _nk(s):
+    """매칭 키: 공백 전부 제거(MES가 품목명 띄어쓰기를 바꿔 내보내도 같은 품목으로 본다)."""
+    return re.sub(r"\s+", "", str(s))
+
+
+def _resolver(base2std):
+    """품목명 base → 표준명칭. 정확 일치 우선, 없으면 공백 무시 일치."""
+    norm = {_nk(k): v for k, v in base2std.items()}
+    return lambda b: base2std.get(b, norm.get(_nk(b)))
+
+
 def parse_plan(file, base2std=None):
     """관리자 계획중량 파일 → (plan_rows, report).
     plan_rows: DataFrame[표준제품, 계획중량]
     report: dict(행수, 미매칭[base:cnt], 복수제품행[list])"""
     if base2std is None:
         _, base2std = db.load_mapping()
+    resolve = _resolver(base2std)
+    excluded = defaultdict(int)
     raw = pd.read_excel(file, header=None).iloc[1:][[2, 4]]
     raw.columns = ["품목명", "계획중량"]
     raw = raw.dropna(subset=["품목명"])
@@ -35,9 +48,11 @@ def parse_plan(file, base2std=None):
             b = _base(sk.strip())
             if not b or re.fullmatch(r'[\d,]+개?', b):
                 continue
-            s = base2std.get(b)
+            s = resolve(b)
             if s is None:
                 unmapped[b] += 1
+            elif s == C.MAP_EXCLUDE:
+                excluded[b] += 1
             else:
                 stds.append(s)
         d = list(dict.fromkeys(stds))
@@ -48,7 +63,8 @@ def parse_plan(file, base2std=None):
             for s in d:
                 agg[s] += wt / len(d)
     plan_rows = pd.DataFrame(sorted(agg.items()), columns=["표준제품", "계획중량"])
-    report = {"행수": len(raw), "미매칭": dict(unmapped), "복수제품행": multi,
+    report = {"행수": len(raw), "미매칭": dict(unmapped), "제외": dict(excluded),
+              "복수제품행": multi,
               "제품수": len(plan_rows)}
     return plan_rows, report
 
@@ -58,6 +74,8 @@ def parse_plan_multi(file, base2std=None):
     반환: (months_dict{ 'YYYY-MM': DataFrame[표준제품,계획중량] }, report)"""
     if base2std is None:
         _, base2std = db.load_mapping()
+    resolve = _resolver(base2std)
+    excluded = defaultdict(int)
     raw = pd.read_excel(file, header=None).iloc[1:][[0, 2, 4]]
     raw.columns = ["작업일자", "품목명", "계획중량"]
     raw = raw.dropna(subset=["품목명"])
@@ -85,9 +103,11 @@ def parse_plan_multi(file, base2std=None):
                 b = _base(sk.strip())
                 if not b or re.fullmatch(r'[\d,]+개?', b):
                     continue
-                s = base2std.get(b)
+                s = resolve(b)
                 if s is None:
                     unmapped[b] += 1
+                elif s == C.MAP_EXCLUDE:
+                    excluded[b] += 1
                 else:
                     stds.append(s)
             d = list(dict.fromkeys(stds))
@@ -100,7 +120,7 @@ def parse_plan_multi(file, base2std=None):
         months[ym] = pd.DataFrame(sorted(agg.items()), columns=["표준제품", "계획중량"])
         per_month[ym] = {"행수": len(g), "제품수": len(months[ym]),
                          "생산kg": float(months[ym]["계획중량"].sum())}
-    report = {"월별": per_month, "미매칭": dict(unmapped),
+    report = {"월별": per_month, "미매칭": dict(unmapped), "제외": dict(excluded),
               "복수제품행": multi, "무효작업일자행": bad_date}
     return months, report
 
